@@ -139,7 +139,7 @@ VBT.view = function (snap, tab) {
     var h = document.getElementById("head"), bt = VBT.obj(S && S.bt);
     h.appendChild(el("h1", "", "📱 指揮台"));
     if (bt.p) { h.appendChild(el("p", "", "₿ $" + VBT.num(bt.p) + " (" + VBT.cap(bt.d, 6) + ")")); }
-    h.appendChild(el("p", "", S ? "資料截至 " + VBT.cap(S.t, 16) + " · 每 5 分鐘自動更新 · 要即刻更新就打 /app" : "未載入數據"));
+    h.appendChild(el("p", "", S ? "資料截至 " + VBT.cap(S.t, 16) + " · 呢頁唔會自己更新 · 要最新就打 /app,收到回覆後再撳「開 App」" : "未載入數據"));
   }
   function tabs() {
     var bar = document.getElementById("tabs");
