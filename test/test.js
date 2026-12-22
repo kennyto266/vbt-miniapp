@@ -52,6 +52,7 @@ function load(hash, win) {
 function enc(o) { return Buffer.from(JSON.stringify(o), "utf8").toString("base64url"); }
 function body(V) { return texts(V.doc.ids.body).join("|"); }
 function copy(o) { return JSON.parse(JSON.stringify(o)); }
+function ksnap() { return { t: SNAP.t, err: [], q: copy(SNAP.q), b: copy(SNAP.b) }; }
 
 function check(name, fn) { fn(); ok += 1; console.log("PASS " + name); }
 
@@ -199,18 +200,20 @@ function buttons(V) {
   return out;
 }
 
-check("tickets get approve and reject buttons that sendData", function () {
+check("keyboard app payload gets approve and reject buttons that sendData", function () {
   var calls = [];
   var win = { Telegram: { WebApp: { sendData: function (d) { calls.push(d); }, close: function () { calls.push("close"); } } } };
-  var V = load("#d=" + enc(SNAP), win);
+  var V = load("#d=" + enc(ksnap()), win), head = texts(V.doc.ids.head).join("|");
+  assert.equal(V.doc.ids.tabs.children.length, 2);
+  assert.ok(head.indexOf("✅ 批票 App") >= 0 && head.indexOf("閂 App") >= 0, head);
   var btns = buttons(V);
   assert.equal(btns.length, 4);
   assert.equal(btns[0].raw, "✅ 批");
   assert.equal(btns[1].className, "act no");
   btns[0].listeners.click();
   assert.deepEqual(calls, ["apr G26966"]);
-  assert.ok(body(V).indexOf("已交俾 Telegram") >= 0);
-  assert.ok(body(V).indexOf("撳上面嘅掣") >= 0);
+  assert.ok(body(V).indexOf("已送出") >= 0);
+  assert.ok(body(V).indexOf("即刻閂 App") >= 0);
   V.show("b");
   btns = buttons(V);
   assert.equal(btns.length, 2);
@@ -218,8 +221,8 @@ check("tickets get approve and reject buttons that sendData", function () {
   assert.deepEqual(calls, ["apr G26966", "rej G129001"]);
 });
 
-check("without sendData the page points to the pinned message", function () {
-  var V = load("#d=" + enc(SNAP), { Telegram: { WebApp: {} } });
+check("without sendData the page names the text commands", function () {
+  var V = load("#d=" + enc(ksnap()), { Telegram: { WebApp: {} } });
   buttons(V)[0].listeners.click();
   assert.ok(body(V).indexOf("呢度發唔到指令") >= 0, body(V));
 });
@@ -227,7 +230,7 @@ check("without sendData the page points to the pinned message", function () {
 check("ticket ids are cleaned and rows without an id get no buttons", function () {
   var calls = [];
   var win = { Telegram: { WebApp: { sendData: function (d) { calls.push(d); }, close: function () {} } } };
-  var bad = copy(SNAP);
+  var bad = ksnap();
   bad.q.q = [{ id: "G 1\n2", d: 1, g: "x" }, { id: "", d: 0, g: "waiting" }, { d: 3, g: "no id" }];
   bad.q.n = 3;
   var V = load("#d=" + enc(bad), win);
@@ -235,6 +238,28 @@ check("ticket ids are cleaned and rows without an id get no buttons", function (
   assert.equal(btns.length, 2);
   btns[1].listeners.click();
   assert.deepEqual(calls, ["rej G12"]);
+});
+
+check("dashboard payload hides the buttons and points to the keyboard app", function () {
+  var calls = [];
+  var win = { Telegram: { WebApp: { sendData: function (d) { calls.push(d); }, close: function () { calls.push("close"); } } } };
+  var V = load("#d=" + enc(SNAP), win), head = texts(V.doc.ids.head).join("|");
+  assert.equal(buttons(V).length, 0);
+  assert.ok(body(V).indexOf("✅ 批票 App」掣") >= 0, body(V));
+  assert.ok(head.indexOf("📱 指揮台") >= 0 && head.indexOf("/app") >= 0, head);
+  V.show("b");
+  assert.equal(buttons(V).length, 0);
+  assert.ok(body(V).indexOf("✅ 批票 App」掣") >= 0, body(V));
+  assert.deepEqual(calls, []);
+});
+
+check("an inline launch refuses to send even with buttons on screen", function () {
+  var calls = [];
+  var win = { Telegram: { WebApp: { sendData: function (d) { calls.push(d); }, initDataUnsafe: { query_id: "q1" } } } };
+  var V = load("#d=" + enc(ksnap()), win);
+  buttons(V)[0].listeners.click();
+  assert.deepEqual(calls, []);
+  assert.ok(body(V).indexOf("發唔到指令") >= 0, body(V));
 });
 
 check("a failed section shows a warning card", function () {
@@ -257,6 +282,8 @@ check("scripts stay ES5 and make no data requests", function () {
   assert.ok(!/\b(let|const)\s/.test(code), "let/const");
   assert.ok(!/\bfetch\s*\(|XMLHttpRequest|\.innerHTML\s*=/.test(code), "network or innerHTML");
   assert.ok(!/insertAdjacentHTML|document\.write|outerHTML/.test(code), "html sink");
+  assert.ok(!/\.close\(/.test(code), "close call");
+  assert.ok(code.indexOf("釘頂訊息撳 ✅❌") < 0, "points to buttons that do not exist");
 });
 
 console.log(ok + " checks passed");

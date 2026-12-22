@@ -102,7 +102,7 @@ VBT.view = function (snap, tab) {
   }
   if (tab === "q") {
     a = VBT.obj(s.q); rows = [];
-    c.push({ h: "等你批 (" + VBT.num(a.n) + ")", rows: VBT.tickets(a.q, a.n, 4, rows), acts: rows, text: ["批/拒: 撳上面嘅掣,或者返去釘頂訊息撳 ✅❌ 掣"] });
+    c.push({ h: "等你批 (" + VBT.num(a.n) + ")", rows: VBT.tickets(a.q, a.n, 4, rows), acts: rows });
   } else if (tab === "p") {
     a = VBT.obj(s.p);
     c.push({ h: "持倉", big: "總浮動盈虧 " + VBT.sgn(a.tp), sub: "(" + VBT.pct(a.tpc) + ") · " + VBT.num(a.n) + " 倉", rows: VBT.positions(a.pos, a.n, 6) });
@@ -146,19 +146,26 @@ VBT.view = function (snap, tab) {
 <script id="dom">
 (function () {
   var S = VBT.parse(location.hash), tab = "q";
+  var CANACT = !!(S && S.p === undefined);
+  var TABSX = VBT.TABS.filter(function (t) { return !S || S[t[0]] !== undefined; });
+  if (TABSX.length && !TABSX.some(function (t) { return t[0] === tab; })) { tab = TABSX[0][0]; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (text !== undefined && text !== null) { e.textContent = String(text); } return e; }
   function body() { return document.getElementById("body"); }
   function clear() { while (body().firstChild) { body().removeChild(body().firstChild); } }
   function card() { var box = el("div", "card"); body().appendChild(box); return box; }
   function head() {
     var h = document.getElementById("head"), bt = VBT.obj(S && S.bt);
-    h.appendChild(el("h1", "", "📱 指揮台"));
+    h.appendChild(el("h1", "", CANACT ? "✅ 批票 App" : "📱 指揮台"));
     if (bt.p) { h.appendChild(el("p", "", "₿ $" + VBT.num(bt.p) + " (" + VBT.cap(bt.d, 6) + ")")); }
-    h.appendChild(el("p", "", S ? "資料截至 " + VBT.cap(S.t, 16) + " · 呢頁唔會自己更新 · 要最新就打 /app,收到回覆後再撳「開 App」" : "未載入數據"));
+    if (S && CANACT) {
+      h.appendChild(el("p", "", "資料截至 " + VBT.cap(S.t, 16) + " · 撳掣之後 Telegram 會即刻送出兼閂 App,返去 chat 睇結果"));
+    } else {
+      h.appendChild(el("p", "", S ? "資料截至 " + VBT.cap(S.t, 16) + " · 呢頁唔會自己更新 · 要最新就打 /app,收到回覆後再撳「開 App」" : "未載入數據"));
+    }
   }
   function tabs() {
     var bar = document.getElementById("tabs");
-    VBT.TABS.forEach(function (t) {
+    TABSX.forEach(function (t) {
       var b = el("button", t[0] === tab ? "on" : "", t[1]);
       b.addEventListener("click", function () { VBT.show(t[0]); });
       bar.appendChild(b);
@@ -182,8 +189,10 @@ VBT.view = function (snap, tab) {
       for (j = 0; j < (cards[i].rows || []).length; j++) {
         row = cards[i].rows[j];
         box.appendChild(line(row[0], row[1]));
-        if ((cards[i].acts || [])[j]) { box.appendChild(acts(cards[i].acts[j])); }
+        if ((cards[i].acts || [])[j] && CANACT) { box.appendChild(acts(cards[i].acts[j])); }
+        if ((cards[i].acts || [])[j] && !CANACT && j === 0) { box.appendChild(el("div", "note", "呢個 App 用嚟睇。要批票:返去 chat,撳輸入欄上面嘅「✅ 批票 App」掣,入面先有 ✅❌。")); }
       }
+      if (CANACT && cards[i].acts && cards[i].acts.length) { box.appendChild(el("div", "note", "撳掣之後 Telegram 會即刻送出兼閂 App。名單外嘅票打 /apr 或 /rej <id>。")); }
       for (j = 0; j < (cards[i].text || []).length; j++) { box.appendChild(el("div", "note", cards[i].text[j])); }
     }
   }
@@ -204,14 +213,18 @@ VBT.view = function (snap, tab) {
       return;
     }
     if (!w || typeof w.sendData !== "function") {
-      note("呢度發唔到指令,請返去釘頂訊息撳 ✅❌ 掣。");
+      note("呢度發唔到指令。請打 /apr 或 /rej <id>,或者返去 chat 撳輸入欄上面嘅「✅ 批票 App」掣。");
+      return;
+    }
+    if (w.initDataUnsafe && w.initDataUnsafe.query_id) {
+      note("呢個 App 用嚟睇,發唔到指令。要批票,請返去 chat 撳輸入欄上面嘅「✅ 批票 App」掣。");
       return;
     }
     try {
       w.sendData(data);
-      note("已交俾 Telegram。如果佢彈確認框,撳「傳送」先算數;送咗之後返去 chat 睇結果。");
+      note("已送出。Telegram 會即刻閂 App,返去 chat 睇批咗未。");
     } catch (e5) {
-      note("發送失敗: " + String((e5 && e5.message) || e5) + "。請返去釘頂訊息撳 ✅❌ 掣。");
+      note("發送失敗: " + String((e5 && e5.message) || e5) + "。請打 /apr 或 /rej <id>。");
     }
   }
   function acts(list) {
@@ -234,9 +247,9 @@ VBT.view = function (snap, tab) {
   VBT.show = function (t) {
     var i, bs;
     try {
-      if (!VBT.TABS.some(function (x) { return x[0] === t; })) { return; }
+      if (!TABSX.some(function (x) { return x[0] === t; })) { return; }
       tab = t; bs = document.getElementById("tabs").children;
-      for (i = 0; i < bs.length; i++) { bs[i].className = VBT.TABS[i][0] === tab ? "on" : ""; }
+      for (i = 0; i < bs.length; i++) { bs[i].className = TABSX[i][0] === tab ? "on" : ""; }
       paint();
     } catch (e) { oops(e); }
   };
