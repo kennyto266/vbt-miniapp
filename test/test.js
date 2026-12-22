@@ -49,20 +49,22 @@ function load(hash, win) {
 }
 
 function enc(o) { return Buffer.from(JSON.stringify(o), "utf8").toString("base64url"); }
+function body(V) { return texts(V.doc.ids.body).join("|"); }
+function copy(o) { return JSON.parse(JSON.stringify(o)); }
 
 function check(name, fn) { fn(); ok += 1; console.log("PASS " + name); }
 
 var SNAP = {
-  t: "12-22 19:25", bt: [45602, "12-22"],
-  q: { n: 7, t: [["G26966", 4, "[數據驗證部門] 修 tdsp_tenure_disp"], ["G1", 0, "waiting"]] },
-  p: { n: 2, tp: 55, tpc: 0.5, pos: [["0005.HK", 100, 55, 1.2, "strat1"]] },
-  al: { n: 3, top: [["boom", 2]], lts: "09:59", last: "late alert" },
-  pl: { tr: false, g: "green", lp: 4, aok: 4, at: 5, ar: 0.8, beat: "beat line" },
-  e: { eq: 100000, n: 80, d: "12-19", day: 100, wk: 500, r: 9000 },
-  ad: ["tip one", "tip two"],
-  w: { zc: 3, fo: "值更中", wr: 0.55, pn: 12.3, pa: false },
+  t: "12-22 19:25", bt: { p: 45602, d: "12-22" },
+  q: { n: 7, q: [{ id: "G26966", d: 4, g: "[數據驗證部門] 修 tdsp_tenure_disp" }, { id: "G1", d: 0, g: "waiting" }] },
+  p: { n: 2, tp: 55, tpc: 0.5, pos: [{ s: "0005.HK", q: 100, p: 55, c: 1.2, st: "strat1" }] },
+  al: { total: 3, top: [{ a: "boom", n: 2 }], lts: "09:59", last: "late alert" },
+  pl: { trading: false, gate: "green", loop: 4, beat: "beat line", au_ok: 4, au_total: 5, au_rate: 0.8 },
+  e: { eq: 100000, wk: 500, day: 100, n: 80, last_date: "12-19", realized: 9000 },
+  ad: { tips: ["tip one", "tip two"] },
+  w: { zc: 3, fo: "值更中", wr: 0.55, pn: 12.3, paused: false },
   d: { tp: 55, tpc: 0.5, rg: "BULL" },
-  b: { n: 8, q: [["G129001", 0, "waiting"]], al: [["boom", 2]] }
+  b: { n: 8, q: [{ id: "G129001", d: 0, g: "waiting" }], al: [{ a: "boom", n: 2 }] }
 };
 
 check("decode round trip keeps Chinese", function () {
@@ -73,7 +75,8 @@ check("decode round trip keeps Chinese", function () {
 });
 
 check("payload found with Telegram keys before and after", function () {
-  assert.deepEqual(load("#tgWebAppData=x%3D&d=" + enc(SNAP) + "&tgWebAppVersion=8.0").parse("#tgWebAppData=x%3D&d=" + enc(SNAP) + "&tgWebAppVersion=8.0"), SNAP);
+  var h = "#tgWebAppData=x%3D&d=" + enc(SNAP) + "&tgWebAppVersion=8.0";
+  assert.deepEqual(load(h).parse(h), SNAP);
   var V = load("#d=" + enc(SNAP) + "&tgWebAppThemeParams=%7B%7D");
   assert.equal(V.hashParam("#d=abc&tgWebAppVersion=8", "tgWebAppVersion"), "8");
 });
@@ -83,55 +86,56 @@ check("no payload and garbage payload show the empty state", function () {
   assert.strictEqual(load("").parse(""), null);
   assert.strictEqual(load("#d=!!!!").parse("#d=!!!!"), null);
   assert.strictEqual(load("#d=" + enc(SNAP).slice(0, 9)).parse("#d=" + enc(SNAP).slice(0, 9)), null);
-  var t = texts(load("").doc.ids.body).join("|");
+  var t = body(load(""));
   assert.ok(t.indexOf("冇數據") >= 0 && t.indexOf("開 App") >= 0, t);
 });
 
-check("default tab draws the queue with header time", function () {
-  var V = load("#d=" + enc(SNAP));
-  var body = texts(V.doc.ids.body).join("|"), head = texts(V.doc.ids.head).join("|");
-  assert.ok(body.indexOf("等你批 (7)") >= 0, body);
-  assert.ok(body.indexOf("修 tdsp_tenure_disp") >= 0 && body.indexOf("等 4 日") >= 0, body);
-  assert.ok(head.indexOf("資料截至 12-22 19:25") >= 0 && head.indexOf("$45,602") >= 0, head);
+check("default tab draws the queue with header time and /app hint", function () {
+  var V = load("#d=" + enc(SNAP)), b = body(V), head = texts(V.doc.ids.head).join("|");
+  assert.ok(b.indexOf("等你批 (7)") >= 0, b);
+  assert.ok(b.indexOf("修 tdsp_tenure_disp") >= 0 && b.indexOf("等 4 日") >= 0, b);
+  assert.ok(b.indexOf("仲有 5 張") >= 0 && b.indexOf("釘頂訊息睇") >= 0, b);
+  assert.ok(head.indexOf("資料截至 12-22 19:25") >= 0 && head.indexOf("/app") >= 0 && head.indexOf("$45,602") >= 0, head);
 });
 
 check("hostile text lands as text only", function () {
-  var bad = JSON.parse(JSON.stringify(SNAP));
-  bad.q.t[0][2] = "<img src=x onerror=alert(1)>";
-  bad.ad = ["<b>&run</b><script>alert(2)</script>"];
+  var bad = copy(SNAP);
+  bad.q.q[0].g = "<img src=x onerror=alert(1)>";
+  bad.ad.tips = ["<b>&run</b><script>alert(2)</script>"];
   var V = load("#d=" + enc(bad));
-  assert.ok(texts(V.doc.ids.body).join("|").indexOf("<img src=x onerror=alert(1)>") >= 0);
+  assert.ok(body(V).indexOf("<img src=x onerror=alert(1)>") >= 0);
   V.show("ad");
-  assert.ok(texts(V.doc.ids.body).join("|").indexOf("<b>&run</b><script>alert(2)</script>") >= 0);
+  assert.ok(body(V).indexOf("<b>&run</b><script>alert(2)</script>") >= 0);
 });
 
-check("long strings are clipped", function () {
-  var long = JSON.parse(JSON.stringify(SNAP));
-  long.q.t = [["G9", 1, "z".repeat(500)]];
-  long.ad = ["y".repeat(900)];
+check("long strings are clipped on the page side", function () {
+  var long = copy(SNAP);
+  long.q.q = [{ id: "G9", d: 1, g: "z".repeat(500) }];
+  long.q.n = 1;
+  long.ad.tips = ["y".repeat(900)];
   var V = load("#d=" + enc(long));
-  assert.ok(texts(V.doc.ids.body).join("|").indexOf("z".repeat(61)) < 0);
+  assert.ok(body(V).indexOf("z".repeat(81)) < 0);
   V.show("ad");
-  assert.equal(texts(V.doc.ids.body).join("|").split("y").length - 1, 400);
+  assert.equal(body(V).split("y").length - 1, 400);
 });
 
 check("trading mode has three states", function () {
-  var V = load(""), s = { t: "x", pl: { g: "unknown" } };
+  var V = load(""), s = { t: "x", pl: { gate: "unknown" } };
   assert.ok(JSON.stringify(V.view(s, "pl")).indexOf("❔ 未知") >= 0);
-  s.pl.tr = false;
+  s.pl.trading = false;
   assert.ok(JSON.stringify(V.view(s, "pl")).indexOf("🧪 SIMULATE") >= 0);
-  s.pl.tr = true;
+  s.pl.trading = true;
   assert.ok(JSON.stringify(V.view(s, "pl")).indexOf("🔥 LIVE") >= 0);
   assert.ok(JSON.stringify(V.view(s, "pl")).indexOf("❔ 錢閘狀態未知") >= 0);
 });
 
 check("wrong types never throw", function () {
-  var V = load(""), junk = { t: 5, q: "nope", p: [], al: 7, pl: "x", e: null, ad: "tip", w: 3, d: true, b: "z", bt: "no" };
-  VBT_TABS(V).forEach(function (k) { assert.ok(Array.isArray(V.view(junk, k[0]))); });
+  var V = load("");
+  var junk = { t: 5, bt: "no", q: "nope", p: [], al: 7, pl: "x", e: null, ad: "tip", w: 3, d: true, b: "z" };
+  V.TABS.forEach(function (k) { assert.ok(Array.isArray(V.view(junk, k[0]))); });
   assert.ok(Array.isArray(V.view(null, "q")) && Array.isArray(V.view("text", "q")));
+  assert.equal(V.num(true), "–");
 });
-
-function VBT_TABS(V) { return V.TABS; }
 
 check("all nine tabs switch and mark the active button", function () {
   var V = load("#d=" + enc(SNAP)), i;
@@ -147,14 +151,17 @@ check("all nine tabs switch and mark the active button", function () {
   assert.equal(V.doc.ids.tabs.children[8].className, "on");
 });
 
-check("daily tab shares the position list", function () {
+check("daily and boss tabs", function () {
   var V = load("#d=" + enc(SNAP));
   V.show("d");
-  var body = texts(V.doc.ids.body).join("|");
-  assert.ok(body.indexOf("0005.HK ×100") >= 0 && body.indexOf("🐂 BULL") >= 0, body);
+  var b = body(V);
+  assert.ok(b.indexOf("0005.HK ×100") >= 0 && b.indexOf("🐂 BULL") >= 0, b);
   V.show("b");
-  body = texts(V.doc.ids.body).join("|");
-  assert.ok(body.indexOf("等你批 (8)") >= 0 && body.indexOf("已靜音 alert") >= 0 && body.indexOf("2× boom") >= 0, body);
+  b = body(V);
+  assert.ok(b.indexOf("等你批 (8)") >= 0 && b.indexOf("已靜音 alert") >= 0 && b.indexOf("2× boom") >= 0 && b.indexOf("仲有 7 張") >= 0, b);
+  V.show("p");
+  b = body(V);
+  assert.ok(b.indexOf("仲有 1 倉") >= 0 && b.indexOf("+55") >= 0 && b.indexOf("+0.5%") >= 0, b);
 });
 
 check("number formatting", function () {
@@ -170,10 +177,19 @@ check("number formatting", function () {
 });
 
 check("sdk hook calls ready and expand once loaded", function () {
-  var calls = [], win = { Telegram: { WebApp: { ready: function () { calls.push("ready"); }, expand: function () { calls.push("expand"); }, setHeaderColor: function (c) { calls.push(c); } } } };
+  var calls = [];
+  var win = { Telegram: { WebApp: { ready: function () { calls.push("ready"); }, expand: function () { calls.push("expand"); }, setHeaderColor: function (c) { calls.push(c); } } } };
   load("#d=" + enc(SNAP), win).sdk();
   assert.deepEqual(calls, ["ready", "expand", "secondary_bg_color"]);
   assert.doesNotThrow(function () { load("", {}).sdk(); });
+});
+
+check("a render error is printed on screen", function () {
+  var V = load("#d=" + enc(SNAP));
+  V.view = function () { throw new Error("boom in view"); };
+  V.show("p");
+  var b = body(V);
+  assert.ok(b.indexOf("頁面出錯") >= 0 && b.indexOf("boom in view") >= 0, b);
 });
 
 check("scripts stay ES5 and make no data requests", function () {
