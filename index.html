@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>指揮台</title>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--tx:var(--tg-theme-text-color,#222);--hint:var(--tg-theme-hint-color,#8a8a8a);--sub:var(--tg-theme-secondary-bg-color,#f2f2f2);--lnk:var(--tg-theme-link-color,#2481cc);--sep:var(--tg-theme-section-separator-color,#e3e3e3)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang HK","Microsoft JhengHei",sans-serif;-webkit-text-size-adjust:100%}
+#head{padding:12px 14px 8px}
+#head h1{font-size:17px;margin:0 0 2px}
+#head p{margin:0;color:var(--hint);font-size:12px}
+#tabs{display:flex;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:0 8px 8px;border-bottom:1px solid var(--sep)}
+#tabs button{flex:0 0 auto;margin:0 3px;padding:7px 11px;border:0;border-radius:14px;background:transparent;color:var(--tx);font-size:14px;white-space:nowrap}
+#tabs button.on{background:var(--lnk);color:#fff}
+#body{padding:10px 12px calc(18px + env(safe-area-inset-bottom))}
+.card{background:var(--sub);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.card h2{font-size:13px;margin:0 0 6px;color:var(--hint);font-weight:600}
+.row{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
+.row .k{color:var(--hint);flex:0 0 auto}
+.row .v{text-align:right;word-break:break-word}
+.big{font-size:22px;font-weight:600;text-align:center;padding:4px 0}
+.sub{text-align:center;color:var(--hint);font-size:12px;padding-bottom:4px}
+.li{padding:4px 0;border-top:1px solid var(--sep);word-break:break-word}
+.li:first-child{border-top:0}
+.note{color:var(--hint);font-size:12px;padding-top:6px}
+</style>
+</head>
+<body>
+<div id="head"></div>
+<div id="tabs"></div>
+<div id="body"></div>
+<script id="pure">
+var VBT = { VER: 1 };
+VBT.TABS = [["q", "⏳批票"], ["p", "📋持倉"], ["al", "🔇警報"], ["pl", "🏭廠況"], ["e", "💰賺蝕"], ["ad", "🧠軍師"], ["w", "🐸工人"], ["d", "📅日報"], ["b", "🙋等你批"]];
+VBT.cap = function (v, n) { return v === null || v === undefined ? "" : String(v).slice(0, n); };
+VBT.num = function (v) { var n = Number(v); return isFinite(n) ? String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",") : "–"; };
+VBT.sgn = function (v) { var n = Number(v); return isFinite(n) ? (n > 0 ? "+" : "") + VBT.num(n) : "–"; };
+VBT.pct = function (v) { var n = Number(v); return isFinite(n) ? (n > 0 ? "+" : "") + (Math.round(n * 10) / 10) + "%" : "–"; };
+VBT.obj = function (v) { return v && typeof v === "object" && !Array.isArray(v) ? v : {}; };
+VBT.arr = function (v, cap) { return Array.isArray(v) ? v.slice(0, cap) : []; };
+VBT.hashParam = function (hash, key) {
+  var parts = String(hash || "").replace(/^#/, "").split("&"), i, at, kv;
+  for (i = 0; i < parts.length; i++) { at = parts[i].indexOf("="); if (at > 0 && parts[i].slice(0, at) === key) { return parts[i].slice(at + 1); } }
+  return "";
+};
+VBT.decode = function (b64) {
+  var s = String(b64 || "").replace(/-/g, "+").replace(/_/g, "/"), bin = "", out = "", i, c;
+  while (s.length % 4) { s += "="; }
+  try { bin = atob(s); } catch (e1) { return ""; }
+  for (i = 0; i < bin.length; i++) { c = bin.charCodeAt(i); out += "%" + (c < 16 ? "0" : "") + c.toString(16); }
+  try { return decodeURIComponent(out); } catch (e2) { return ""; }
+};
+VBT.parse = function (hash) {
+  var raw = VBT.hashParam(hash, "d");
+  if (!raw) { return null; }
+  try { return JSON.parse(VBT.decode(raw)); } catch (e) { return null; }
+};
+VBT.gate = function (g) { if (g === "red") { return "🚧 錢閘閘住 — 唔開新倉"; } if (g === "green") { return "✅ 錢閘放行"; } return "❔ 錢閘狀態未知"; };
+VBT.mode = function (tr) { if (tr === true) { return "🔥 LIVE"; } if (tr === false) { return "🧪 SIMULATE"; } return "❔ 未知"; };
+VBT.regime = function (rg) { var r = String(rg || "").toUpperCase(); if (r === "BULL") { return "🐂 BULL"; } if (r === "BEAR") { return "🐻 BEAR"; } if (r === "NEUTRAL") { return "😐 NEUTRAL"; } return rg ? VBT.cap(rg, 12) : "持有倉"; };
+VBT.tickets = function (list) {
+  var out = [];
+  VBT.arr(list, 6).forEach(function (x) {
+    x = Array.isArray(x) ? x : [];
+    out.push(["• " + VBT.cap(x[0], 18) + (typeof x[1] === "number" && x[1] >= 0 ? " · 等 " + x[1] + " 日" : ""), VBT.cap(x[2], 60)]);
+  });
+  return out;
+};
+VBT.positions = function (list) {
+  var out = [];
+  VBT.arr(list, 6).forEach(function (x) {
+    x = Array.isArray(x) ? x : [];
+    out.push(["• " + VBT.cap(x[0], 10) + " ×" + VBT.cap(x[1], 8), VBT.sgn(x[2]) + " (" + VBT.pct(x[3]) + ") " + VBT.cap(x[4], 12)]);
+  });
+  return out;
+};
+VBT.view = function (snap, tab) {
+  var s = VBT.obj(snap), c = [], a, rows;
+  if (tab === "q") {
+    a = VBT.obj(s.q); rows = VBT.tickets(a.t);
+    c.push({ h: "等你批 (" + VBT.num(a.n) + ")", rows: rows.length ? rows : [["🎉 冇票等你批", ""]], text: ["批/拒: 返去釘頂訊息撳 ✅❌ 掣"] });
+  } else if (tab === "p") {
+    a = VBT.obj(s.p);
+    c.push({ h: "持倉", big: "總浮動盈虧 " + VBT.sgn(a.tp), sub: "(" + VBT.pct(a.tpc) + ") · " + VBT.num(a.n) + " 倉", rows: VBT.positions(a.pos) });
+  } else if (tab === "al") {
+    a = VBT.obj(s.al); rows = [];
+    VBT.arr(a.top, 6).forEach(function (x) { x = Array.isArray(x) ? x : []; rows.push([VBT.num(x[1]) + "× " + VBT.cap(x[0], 70), ""]); });
+    if (a.last) { rows.push(["🕐 " + VBT.cap(a.lts, 8), VBT.cap(a.last, 80)]); }
+    c.push({ h: "警報 (" + VBT.num(a.n) + ")", rows: rows.length ? rows : [["🔇 靜得好 — 冇 alert 落檔", ""]] });
+  } else if (tab === "pl") {
+    a = VBT.obj(s.pl); rows = [["錢閘", VBT.gate(a.g)], ["交易模式", VBT.mode(a.tr)]];
+    rows.push(["Algotrade loop", typeof a.lp === "number" && a.lp >= 0 ? "#" + a.lp : "待啟"]);
+    rows.push(["autonomy 自癒 (24h)", a.at === null || a.at === undefined ? "–" : VBT.cap(a.aok, 6) + "/" + VBT.cap(a.at, 6) + " ✓" + VBT.pct(typeof a.ar === "number" ? a.ar * 100 : NaN)]);
+    if (a.beat) { rows.push(["💬 心跳", VBT.cap(a.beat, 160)]); }
+    c.push({ h: "廠況", rows: rows });
+  } else if (tab === "e") {
+    a = VBT.obj(s.e);
+    c.push({ h: "賺蝕", big: "總資產 " + VBT.num(a.eq), sub: "(" + VBT.num(a.n) + "日線, " + VBT.cap(a.d, 6) + "收)", rows: [["上一日", VBT.sgn(a.day)], ["本週", VBT.sgn(a.wk)], ["已實現", VBT.sgn(a.r)]] });
+  } else if (tab === "ad") {
+    a = VBT.arr(s.ad, 4); rows = [];
+    a.forEach(function (t, i) { rows.push([(i + 1) + ".", VBT.cap(t, 400)]); });
+    c.push({ h: "軍師", rows: rows.length ? rows : [["🧠 軍師未有新建議", ""]] });
+  } else if (tab === "w") {
+    a = VBT.obj(s.w);
+    c.push({ h: "工人", rows: [
+      ["ZCode 自動化", a.zc === null || a.zc === undefined ? "–" : VBT.cap(a.zc, 6) + " 個排程"],
+      ["森林主管", a.fo ? VBT.cap(a.fo, 30) : "–"],
+      ["Polymarket 第6部", (typeof a.wr === "number" ? VBT.num(a.wr * 100) + "% 勝率" : "–") + (typeof a.pn === "number" ? " (" + VBT.sgn(a.pn) + "$)" : "")],
+      ["Polymarket 狀態", a.pa ? "⛔ 已煞停" : "🟢 落注中"]
+    ] });
+  } else if (tab === "d") {
+    a = VBT.obj(s.d);
+    c.push({ h: "日報", big: "總盈虧 " + VBT.sgn(a.tp), sub: "(" + VBT.pct(a.tpc) + ") · 市場機制 " + VBT.regime(a.rg), rows: VBT.positions(VBT.obj(s.p).pos) });
+  } else if (tab === "b") {
+    a = VBT.obj(s.b); rows = VBT.tickets(a.q);
+    c.push({ h: "等你批 (" + VBT.num(a.n) + ")", rows: rows.length ? rows : [["🎉 冇票等你批", ""]] });
+    if (Array.isArray(a.al) && a.al.length) {
+      rows = [];
+      VBT.arr(a.al, 5).forEach(function (x) { x = Array.isArray(x) ? x : []; rows.push([VBT.num(x[1]) + "× " + VBT.cap(x[0], 70), ""]); });
+      c.push({ h: "已靜音 alert (近500)", rows: rows });
+    }
+  }
+  return c;
+};
+</script>
+<script id="dom">
+(function () {
+  var S = VBT.parse(location.hash), tab = "q";
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) { e.className = cls; } if (text !== undefined && text !== null) { e.textContent = String(text); } return e; }
+  function head() {
+    var h = document.getElementById("head"), bt = Array.isArray(S && S.bt) ? S.bt : [];
+    h.appendChild(el("h1", "", "📱 指揮台"));
+    if (bt[0]) { h.appendChild(el("p", "", "₿ $" + VBT.num(bt[0]) + " (" + VBT.cap(bt[1], 6) + ")")); }
+    h.appendChild(el("p", "", S ? "資料截至 " + VBT.cap(S.t, 16) + " · 每 5 分鐘更新,要更新就關咗再開" : "未載入數據"));
+  }
+  function tabs() {
+    var bar = document.getElementById("tabs");
+    VBT.TABS.forEach(function (t) {
+      var b = el("button", t[0] === tab ? "on" : "", t[1]);
+      b.addEventListener("click", function () { VBT.show(t[0]); });
+      bar.appendChild(b);
+    });
+  }
+  function paint() {
+    var body = document.getElementById("body"), cards, i, j, card, box, row;
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    if (!S) {
+      box = el("div", "card");
+      box.appendChild(el("div", "big", "冇數據"));
+      box.appendChild(el("div", "note", "請由 @Vectorbtpenguinbot 釘頂訊息撳「開 App」。呢個網頁係空殼,數據係由嗰粒掣帶入嚟。"));
+      body.appendChild(box);
+      return;
+    }
+    cards = VBT.view(S, tab);
+    for (i = 0; i < cards.length; i++) {
+      card = cards[i]; box = el("div", "card");
+      if (card.h) { box.appendChild(el("h2", "", card.h)); }
+      if (card.big) { box.appendChild(el("div", "big", card.big)); }
+      if (card.sub) { box.appendChild(el("div", "sub", card.sub)); }
+      for (j = 0; j < (card.rows || []).length; j++) {
+        row = el("div", "li " + (card.rows[j][1] ? "row" : ""));
+        row.appendChild(el("span", "k", card.rows[j][0]));
+        if (card.rows[j][1]) { row.appendChild(el("span", "v", card.rows[j][1])); }
+        box.appendChild(row);
+      }
+      for (j = 0; j < (card.text || []).length; j++) { box.appendChild(el("div", "note", card.text[j])); }
+      body.appendChild(box);
+    }
+  }
+  VBT.show = function (t) {
+    var i, bar, bs;
+    if (!VBT.TABS.some(function (x) { return x[0] === t; })) { return; }
+    tab = t; bar = document.getElementById("tabs"); bs = bar.children;
+    for (i = 0; i < bs.length; i++) { bs[i].className = VBT.TABS[i][0] === tab ? "on" : ""; }
+    paint();
+  };
+  VBT.sdk = function () {
+    try {
+      var w = window.Telegram && window.Telegram.WebApp;
+      if (!w) { return; }
+      w.ready(); w.expand();
+      if (w.setHeaderColor) { w.setHeaderColor("secondary_bg_color"); }
+    } catch (e) {}
+  };
+  head(); tabs(); paint();
+})();
+</script>
+<script async src="https://telegram.org/js/telegram-web-app.js" onload="VBT.sdk()"></script>
+</body>
+</html>
