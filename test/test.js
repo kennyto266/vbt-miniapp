@@ -17,6 +17,7 @@ function fakeDoc() {
     n.appendChild = function (c) { n.children.push(c); return c; };
     n.removeChild = function (c) { n.children.splice(n.children.indexOf(c), 1); return c; };
     n.addEventListener = function (ev, fn) { n.listeners[ev] = fn; };
+    n.insertBefore = function (c, ref) { var i = ref ? n.children.indexOf(ref) : -1; n.children.splice(i < 0 ? n.children.length : i, 0, c); return c; };
     Object.defineProperty(n, "firstChild", { get: function () { return n.children[0] || null; } });
     Object.defineProperty(n, "textContent", {
       get: function () { return n.raw; },
@@ -190,6 +191,50 @@ check("a render error is printed on screen", function () {
   V.show("p");
   var b = body(V);
   assert.ok(b.indexOf("頁面出錯") >= 0 && b.indexOf("boom in view") >= 0, b);
+});
+
+function buttons(V) {
+  var out = [];
+  (function walk(n) { n.children.forEach(function (c) { if (c.tag === "button" && c.className.indexOf("act ") === 0) { out.push(c); } walk(c); }); })(V.doc.ids.body);
+  return out;
+}
+
+check("tickets get approve and reject buttons that sendData", function () {
+  var calls = [];
+  var win = { Telegram: { WebApp: { sendData: function (d) { calls.push(d); }, close: function () { calls.push("close"); } } } };
+  var V = load("#d=" + enc(SNAP), win);
+  var btns = buttons(V);
+  assert.equal(btns.length, 4);
+  assert.equal(btns[0].raw, "✅ 批");
+  assert.equal(btns[1].className, "act no");
+  btns[0].listeners.click();
+  assert.deepEqual(calls, ["apr G26966"]);
+  assert.ok(body(V).indexOf("已送出 ✅ 批") >= 0);
+  assert.ok(body(V).indexOf("撳上面嘅掣") >= 0);
+  V.show("b");
+  btns = buttons(V);
+  assert.equal(btns.length, 2);
+  btns[1].listeners.click();
+  assert.deepEqual(calls, ["apr G26966", "rej G129001"]);
+});
+
+check("without sendData the page points to the pinned message", function () {
+  var V = load("#d=" + enc(SNAP), {});
+  buttons(V)[0].listeners.click();
+  assert.ok(body(V).indexOf("呢度發唔到指令") >= 0, body(V));
+});
+
+check("ticket ids are cleaned and rows without an id get no buttons", function () {
+  var calls = [];
+  var win = { Telegram: { WebApp: { sendData: function (d) { calls.push(d); }, close: function () {} } } };
+  var bad = copy(SNAP);
+  bad.q.q = [{ id: "G 1\n2", d: 1, g: "x" }, { id: "", d: 0, g: "waiting" }, { d: 3, g: "no id" }];
+  bad.q.n = 3;
+  var V = load("#d=" + enc(bad), win);
+  var btns = buttons(V);
+  assert.equal(btns.length, 2);
+  btns[1].listeners.click();
+  assert.deepEqual(calls, ["rej G12"]);
 });
 
 check("a failed section shows a warning card", function () {

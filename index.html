@@ -27,6 +27,10 @@ html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 -apple-sy
 .li:first-child{border-top:0}
 .more{color:var(--lnk)}
 .note{color:var(--hint);font-size:12px;padding-top:6px}
+.acts{display:flex;gap:8px;padding:2px 0 6px}
+.act{flex:0 0 auto;padding:6px 14px;border:0;border-radius:10px;font-size:14px;font-weight:600;background:var(--sub);color:var(--tx)}
+.act.yes{background:#2fbf71;color:#fff}
+.act.no{background:#e03434;color:#fff}
 .err{color:#c0392b}
 </style>
 </head>
@@ -67,10 +71,15 @@ VBT.missing = function (total, shown, unit, out) {
   var n = Number(total);
   if (typeof total !== "boolean" && isFinite(n) && n > shown) { out.push(["仲有 " + (n - shown) + " " + unit, "釘頂訊息睇"]); }
 };
-VBT.tickets = function (list, total, cap) {
-  var out = [], shown = VBT.rows(list, cap);
-  shown.forEach(function (t) { t = VBT.obj(t); out.push(["• " + VBT.cap(t.id, 20) + (typeof t.d === "number" && t.d >= 0 ? " · 等 " + t.d + " 日" : ""), VBT.cap(t.g, 80)]); });
-  if (!shown.length) { out.push(["🎉 冇票等你批", ""]); }
+VBT.tickets = function (list, total, cap, acts) {
+  var out = [], shown = VBT.rows(list, cap), id;
+  shown.forEach(function (t) {
+    t = VBT.obj(t);
+    id = VBT.cap(t.id, 20).replace(/\s+/g, "");
+    out.push(["• " + VBT.cap(t.id, 20) + (typeof t.d === "number" && t.d >= 0 ? " · 等 " + t.d + " 日" : ""), VBT.cap(t.g, 80)]);
+    if (acts) { acts.push(id ? [["✅ 批", "apr " + id], ["❌ 拒", "rej " + id]] : null); }
+  });
+  if (!shown.length) { out.push(["🎉 冇票等你批", ""]); if (acts) { acts.push(null); } }
   VBT.missing(total, shown.length, "張", out);
   return out;
 };
@@ -92,8 +101,8 @@ VBT.view = function (snap, tab) {
     c.push({ big: "⚠️ 呢格讀唔到", text: ["呢格嘅數據來源出咗錯,下面係空嘅。請睇釘頂訊息,或者等 bot 嘅失敗警報。"] });
   }
   if (tab === "q") {
-    a = VBT.obj(s.q);
-    c.push({ h: "等你批 (" + VBT.num(a.n) + ")", rows: VBT.tickets(a.q, a.n, 4), text: ["批/拒: 返去釘頂訊息撳 ✅❌ 掣"] });
+    a = VBT.obj(s.q); rows = [];
+    c.push({ h: "等你批 (" + VBT.num(a.n) + ")", rows: VBT.tickets(a.q, a.n, 4, rows), acts: rows, text: ["批/拒: 撳上面嘅掣,或者返去釘頂訊息撳 ✅❌ 掣"] });
   } else if (tab === "p") {
     a = VBT.obj(s.p);
     c.push({ h: "持倉", big: "總浮動盈虧 " + VBT.sgn(a.tp), sub: "(" + VBT.pct(a.tpc) + ") · " + VBT.num(a.n) + " 倉", rows: VBT.positions(a.pos, a.n, 6) });
@@ -127,7 +136,8 @@ VBT.view = function (snap, tab) {
     c.push({ h: "日報", big: "總盈虧 " + VBT.sgn(a.tp), sub: "(" + VBT.pct(a.tpc) + ") · 市場機制 " + VBT.regime(a.rg), rows: VBT.positions(VBT.obj(s.p).pos, VBT.obj(s.p).n, 6) });
   } else if (tab === "b") {
     a = VBT.obj(s.b);
-    c.push({ h: "等你批 (" + VBT.num(a.n) + ")", rows: VBT.tickets(a.q, a.n, 2) });
+    rows = [];
+    c.push({ h: "等你批 (" + VBT.num(a.n) + ")", rows: VBT.tickets(a.q, a.n, 2, rows), acts: rows });
     if (VBT.rows(a.al, 3).length) { c.push({ h: "已靜音 alert (近500)", rows: VBT.counts(a.al, 3, 70) }); }
   }
   return c;
@@ -172,6 +182,7 @@ VBT.view = function (snap, tab) {
       for (j = 0; j < (cards[i].rows || []).length; j++) {
         row = cards[i].rows[j];
         box.appendChild(line(row[0], row[1]));
+        if ((cards[i].acts || [])[j]) { box.appendChild(acts(cards[i].acts[j])); }
       }
       for (j = 0; j < (cards[i].text || []).length; j++) { box.appendChild(el("div", "note", cards[i].text[j])); }
     }
@@ -180,6 +191,32 @@ VBT.view = function (snap, tab) {
     var row = el("div", "li" + (v ? " row" : ""));
     row.appendChild(el("span", "k", k));
     if (v) { row.appendChild(el("span", v === "釘頂訊息睇" ? "v more" : (String(v).length > 24 ? "v left" : "v"), v)); }
+    return row;
+  }
+  function note(text) {
+    body().insertBefore(el("div", "note", text), body().firstChild);
+  }
+  function act(label, data) {
+    var w = window.Telegram && window.Telegram.WebApp;
+    if (!w || typeof w.sendData !== "function") {
+      note("呢度發唔到指令,請返去釘頂訊息撳 ✅❌ 掣。");
+      return;
+    }
+    try {
+      w.sendData(data);
+      note("已送出 " + label + ",返去 chat 睇結果。");
+      setTimeout(function () { try { w.close(); } catch (e4) {} }, 1500);
+    } catch (e5) {
+      note("發送失敗: " + String((e5 && e5.message) || e5));
+    }
+  }
+  function acts(list) {
+    var row = el("div", "acts");
+    list.forEach(function (a) {
+      var b = el("button", "act " + (a[1].indexOf("apr ") === 0 ? "yes" : "no"), a[0]);
+      b.addEventListener("click", function () { act(a[0], a[1]); });
+      row.appendChild(b);
+    });
     return row;
   }
   function oops(e) {
