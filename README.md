@@ -4,7 +4,7 @@ Pop-up Mini App for the private Telegram bot @Vectorbtpenguinbot. This page is a
 
 ## How the data arrives
 
-1. The bot on the desktop builds a compact snapshot of the dashboard every 5 minutes.
+1. The bot on the desktop builds a snapshot of the dashboard every 5 minutes, and at once when the owner sends `/app`.
 2. It puts the snapshot into the URL of the web_app button on the pinned panel message: `https://kennyto266.github.io/vbt-miniapp/?v=1#d=<base64url JSON>`.
 3. Tapping the button opens this page inside Telegram. The page reads `d` from `location.hash`, decodes it and draws nine tabs.
 
@@ -14,29 +14,32 @@ The fragment is never sent to a web server, so GitHub Pages only ever serves the
 
 * No network requests for data.
 * No approve or reject actions. Those stay on the pinned panel message.
-* No live refresh. Reopen the Mini App to see a newer snapshot.
+* No live refresh inside an open Mini App. Send `/app`, then open it again.
 
 ## Snapshot shape
 
+Sections keep the field names the pinned panel uses. Lists and strings arrive already cut by the bot. The page cuts again on its own side.
+
 ```json
-{"t": "12-22 19:25", "bt": [45602, "12-22"],
- "q": {"n": 7, "t": [["G26966", 4, "goal text"]]},
- "p": {"n": 2, "tp": 55, "tpc": 0.5, "pos": [["0005.HK", 100, 55, 1.2, "strat"]]},
- "al": {"n": 3, "top": [["boom", 2]], "lts": "09:59", "last": "last alert"},
- "pl": {"tr": false, "g": "green", "lp": 4, "aok": 4, "at": 5, "ar": 0.8, "beat": "beat line"},
- "e": {"eq": 100000, "n": 80, "d": "12-19", "day": 100, "wk": 500, "r": 9000},
- "ad": ["tip one"],
- "w": {"zc": 3, "fo": "值更中", "wr": 0.55, "pn": 12.3, "pa": false},
+{"t": "12-22 19:25", "bt": {"p": 45602, "d": "12-22"},
+ "q": {"n": 7, "q": [{"id": "G26966", "d": 4, "g": "goal text"}]},
+ "p": {"n": 2, "tp": 55, "tpc": 0.5, "pos": [{"s": "0005.HK", "q": 100, "p": 55, "c": 1.2, "st": "strat"}]},
+ "al": {"total": 3, "top": [{"a": "boom", "n": 2}], "last": "last alert", "lts": "09:59"},
+ "pl": {"trading": false, "gate": "green", "loop": 4, "beat": "beat line", "au_ok": 4, "au_total": 5, "au_rate": 0.8},
+ "e": {"eq": 100000, "wk": 500, "day": 100, "n": 80, "last_date": "12-19", "realized": 9000},
+ "ad": {"tips": ["tip one"]},
+ "w": {"zc": 3, "fo": "值更中", "wr": 0.55, "pn": 12.3, "paused": false},
  "d": {"tp": 55, "tpc": 0.5, "rg": "BULL"},
- "b": {"n": 8, "q": [["G129001", 0, "waiting"]], "al": [["boom", 2]]}}
+ "b": {"n": 8, "q": [{"id": "G129001", "d": 0, "g": "waiting"}], "al": [{"a": "boom", "n": 2}]}}
 ```
 
-`tr` is `true`, `false` or absent. Absent means the trading mode is unknown and the page says so.
+`trading` is `true`, `false` or absent. Absent means the trading mode is unknown and the page says so. When a list was cut, the page says how many rows are missing.
 
 ## Rules
 
 * ES5 syntax only.
 * Every string from the snapshot goes in through `textContent`. Goal titles and advisor tips are written by agents and are treated as hostile text.
+* A start-up error is printed on screen with its message.
 
 ## Test
 
