@@ -18,11 +18,12 @@ html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 -apple-sy
 .card{background:var(--sub);border-radius:12px;padding:10px 12px;margin-bottom:8px}
 .card h2{font-size:13px;margin:0 0 6px;color:var(--hint);font-weight:600}
 .row{display:flex;justify-content:space-between;gap:10px;padding:3px 0}
-.row .k{color:var(--hint);flex:0 0 auto}
-.row .v{text-align:right;word-break:break-word}
+.row .k{color:var(--hint);flex:0 0 auto;white-space:nowrap}
+.row .v{flex:1 1 auto;min-width:0;text-align:right;overflow-wrap:anywhere}
+.row .v.left{text-align:left}
 .big{font-size:22px;font-weight:600;text-align:center;padding:4px 0}
 .sub{text-align:center;color:var(--hint);font-size:12px;padding-bottom:4px}
-.li{padding:4px 0;border-top:1px solid var(--sep);word-break:break-word}
+.li{padding:4px 0;border-top:1px solid var(--sep);overflow-wrap:anywhere}
 .li:first-child{border-top:0}
 .more{color:var(--lnk)}
 .note{color:var(--hint);font-size:12px;padding-top:6px}
@@ -174,7 +175,7 @@ VBT.view = function (snap, tab) {
   function line(k, v) {
     var row = el("div", "li" + (v ? " row" : ""));
     row.appendChild(el("span", "k", k));
-    if (v) { row.appendChild(el("span", v === "釘頂訊息睇" ? "v more" : "v", v)); }
+    if (v) { row.appendChild(el("span", v === "釘頂訊息睇" ? "v more" : (String(v).length > 24 ? "v left" : "v"), v)); }
     return row;
   }
   function oops(e) {
