@@ -192,6 +192,19 @@ check("a render error is printed on screen", function () {
   assert.ok(b.indexOf("頁面出錯") >= 0 && b.indexOf("boom in view") >= 0, b);
 });
 
+check("a failed section shows a warning card", function () {
+  var bad = copy(SNAP);
+  bad.err = ["alerts", "daily"];
+  var V = load("#d=" + enc(bad));
+  V.show("al");
+  assert.ok(body(V).indexOf("呢格讀唔到") >= 0, body(V));
+  V.show("d");
+  assert.ok(body(V).indexOf("呢格讀唔到") >= 0);
+  V.show("q");
+  assert.ok(body(V).indexOf("呢格讀唔到") < 0);
+  assert.ok(body(load("#d=" + enc(SNAP))).indexOf("呢格讀唔到") < 0);
+});
+
 check("scripts stay ES5 and make no data requests", function () {
   var code = block("pure") + block("dom");
   assert.ok(!/=>/.test(code), "arrow");

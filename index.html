@@ -85,8 +85,12 @@ VBT.counts = function (list, cap, len) {
   VBT.rows(list, cap).forEach(function (x) { x = VBT.obj(x); out.push([VBT.num(x.n) + "× " + VBT.cap(x.a, len), ""]); });
   return out;
 };
+VBT.SECK = { q: "queue", p: "pos", al: "alerts", pl: "plant", e: "equity", ad: "advisor", w: "workers", d: "daily", b: "bq" };
 VBT.view = function (snap, tab) {
   var s = VBT.obj(snap), c = [], a, rows;
+  if (VBT.rows(s.err, 12).indexOf(VBT.SECK[tab]) >= 0) {
+    c.push({ big: "⚠️ 呢格讀唔到", text: ["呢格嘅數據來源出咗錯,下面係空嘅。請睇釘頂訊息,或者等 bot 嘅失敗警報。"] });
+  }
   if (tab === "q") {
     a = VBT.obj(s.q);
     c.push({ h: "等你批 (" + VBT.num(a.n) + ")", rows: VBT.tickets(a.q, a.n, 4), text: ["批/拒: 返去釘頂訊息撳 ✅❌ 掣"] });
