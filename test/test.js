@@ -209,7 +209,7 @@ check("tickets get approve and reject buttons that sendData", function () {
   assert.equal(btns[1].className, "act no");
   btns[0].listeners.click();
   assert.deepEqual(calls, ["apr G26966"]);
-  assert.ok(body(V).indexOf("已送出 ✅ 批") >= 0);
+  assert.ok(body(V).indexOf("已交俾 Telegram") >= 0);
   assert.ok(body(V).indexOf("撳上面嘅掣") >= 0);
   V.show("b");
   btns = buttons(V);
@@ -219,7 +219,7 @@ check("tickets get approve and reject buttons that sendData", function () {
 });
 
 check("without sendData the page points to the pinned message", function () {
-  var V = load("#d=" + enc(SNAP), {});
+  var V = load("#d=" + enc(SNAP), { Telegram: { WebApp: {} } });
   buttons(V)[0].listeners.click();
   assert.ok(body(V).indexOf("呢度發唔到指令") >= 0, body(V));
 });

@@ -196,18 +196,22 @@ VBT.view = function (snap, tab) {
   function note(text) {
     body().insertBefore(el("div", "note", text), body().firstChild);
   }
-  function act(label, data) {
+  function act(label, data, tries) {
     var w = window.Telegram && window.Telegram.WebApp;
+    if (!w && (tries || 0) < 6) {
+      note("Telegram SDK 未載入,等緊…");
+      setTimeout(function () { act(label, data, (tries || 0) + 1); }, 700);
+      return;
+    }
     if (!w || typeof w.sendData !== "function") {
       note("呢度發唔到指令,請返去釘頂訊息撳 ✅❌ 掣。");
       return;
     }
     try {
       w.sendData(data);
-      note("已送出 " + label + ",返去 chat 睇結果。");
-      setTimeout(function () { try { w.close(); } catch (e4) {} }, 1500);
+      note("已交俾 Telegram。如果佢彈確認框,撳「傳送」先算數;送咗之後返去 chat 睇結果。");
     } catch (e5) {
-      note("發送失敗: " + String((e5 && e5.message) || e5));
+      note("發送失敗: " + String((e5 && e5.message) || e5) + "。請返去釘頂訊息撳 ✅❌ 掣。");
     }
   }
   function acts(list) {
